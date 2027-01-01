@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getDocs, orderBy, query } from "firebase/firestore";
+import { orderBy, query } from "firebase/firestore";
+import { getDocs } from "./store";
 import { rows, table, type Table } from "./firebase";
 
 /** Lê uma coleção inteira ordenada; `loaded` só vira true depois da primeira resposta. */

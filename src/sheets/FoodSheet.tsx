@@ -4,7 +4,8 @@ import { COMMON, SUPPLEMENTS, TACO, fromHistory, fromServing, norm, nutrition, p
 import { compressImage } from "@/lib/image";
 import { markAiConsentRequired, useAiConsent } from "@/lib/useAiConsent";
 import { dietWarnings, mealFor, optionKcal } from "@/lib/diet";
-import { addDoc, getDocs, limit, orderBy, query as q, updateDoc } from "firebase/firestore";
+import { limit, orderBy, query as q } from "firebase/firestore";
+import { addDoc, getDocs, saveError, updateDoc } from "@/lib/store";
 import { PrivateImage } from "@/components/PrivateImage";
 import { deleteObject, ref, uploadBytes } from "firebase/storage";
 import { estimateFood, row, rows, storage, table, type CustomFood, type DietPlan, type FoodItem, type Meal, type Place, type Profile, type Recipe } from "@/lib/firebase";
@@ -12,7 +13,7 @@ import { amountToGrams, fmtYield, recipeFood } from "@/lib/recipes";
 import { drinkMl } from "@/lib/fluids";
 import { rescale, SCALE_LABEL, SCALES, type Scale } from "@/lib/plate";
 import { BatchCard, type BatchResult } from "./BatchCard";
-import { backfillAt, fmtNum, fmtTime, fromLocalInput, sameDay, toLocalInput } from "@/lib/time";
+import { backfillAt, fmtNum, fmtShortDay, fmtTime, fromLocalInput, sameDay, toLocalInput } from "@/lib/time";
 import { mealName } from "@/lib/slots";
 import { mealFields } from "@/lib/quickLog";
 
@@ -94,6 +95,8 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
   const [recipes, setRecipes] = useState<Food[]>([]);
   const [history, setHistory] = useState<{ foods: Food[]; counts: Map<string, number> }>({ foods: [], counts: new Map() });
   const photoInput = useRef<HTMLInputElement>(null);
+  // Foto já enviada numa tentativa de salvar que falhou: a próxima usa a mesma.
+  const uploaded = useRef<{ blob: Blob; path: string } | null>(null);
   const labelInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -107,10 +110,10 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
       const counts = new Map<string, number>();
       for (const it of items) counts.set(norm(it.name), (counts.get(norm(it.name)) ?? 0) + 1);
       setHistory({ foods: fromHistory(items), counts });
-    });
+    }).catch(() => {}); // sem histórico, a busca local continua
     getDocs(q(table("custom_foods"), orderBy("created_at", "desc"))).then((snap) =>
       setCustom(rows<CustomFood>(snap).map((c) => fromServing(`meu:${c.id}`, "meu", { ...c, brand: c.brand ?? "" }))),
-    );
+    ).catch(() => {});
     getDocs(q(table("recipes"), orderBy("updated_at", "desc"))).then((snap) =>
       // Na edição de uma receita, ela mesma não entra como ingrediente.
       setRecipes(rows<Recipe>(snap).filter((r) => r.id !== recipe?.id).flatMap((r) => {
@@ -120,7 +123,7 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
           return []; // rendimento inválido
         }
       })),
-    );
+    ).catch(() => {});
   }, []);
 
   // Com menos de 2 itens não há o que separar: o cartão fecha.
@@ -204,7 +207,9 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
   }
 
   async function saveLabel() {
-    if (!label) return;
+    if (!label || busy) return;
+    setBusy("save");
+    setErr("");
     const fields: Omit<CustomFood, "id"> = {
       name: label.name, brand: label.brand || null, serving_label: label.serving_label, serving_g: label.serving_g,
       kcal: label.kcal, protein_g: label.protein_g, carbs_g: label.carbs_g, fat_g: label.fat_g,
@@ -213,8 +218,10 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
     try {
       const doc = await addDoc(table("custom_foods"), { ...fields, created_at: new Date().toISOString() });
       c = { ...fields, id: doc.id };
-    } catch {
-      return setErr("Confira os valores do rótulo.");
+    } catch (x) {
+      return setErr(saveError(x, "Confira os valores do rótulo."));
+    } finally {
+      setBusy("");
     }
     const food = fromServing(`meu:${c.id}`, "meu", { ...c, brand: c.brand ?? "" });
     setCustom((list) => [food, ...list]);
@@ -228,6 +235,8 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
 
   // Salva o preparo como receita e troca os itens marcados pela porção comida.
   async function saveBatch(r: BatchResult) {
+    // Trava o Salvar principal: no meio do caminho ele registraria o preparo inteiro.
+    setBusy("save");
     setErr("");
     const used = lines.filter((l) => r.picked.includes(l.id));
     const now = new Date().toISOString();
@@ -236,8 +245,10 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
     try {
       const doc = await addDoc(table("recipes"), fields);
       saved = { ...fields, id: doc.id };
-    } catch {
-      return setErr("Não foi possível salvar a receita.");
+    } catch (x) {
+      return setErr(saveError(x, "Não foi possível salvar a receita."));
+    } finally {
+      setBusy("");
     }
     const food = recipeFood(saved);
     const portion = { label: fmtYield(r.eaten, r.yield_unit), g: amountToGrams(saved, r.eaten) };
@@ -253,7 +264,7 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
     setBusy("save");
     setErr("");
     const error = await updateDoc(row("recipes", r.id), { items: lines.map(itemOf), updated_at: new Date().toISOString() })
-      .then(() => null, () => "Não foi possível salvar a receita.");
+      .then(() => null, (x) => saveError(x, "Não foi possível salvar a receita."));
     setBusy("");
     if (error) return setErr(error);
     (onSavedRecipe ?? onSaved)();
@@ -264,15 +275,19 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
     setBusy("save");
     setErr("");
     let photo_path: string | null = meal?.photo_path ?? null;
-    if (photo) {
+    if (photo && uploaded.current?.blob === photo.blob) photo_path = uploaded.current.path;
+    else if (photo && navigator.onLine) {
       const path = `meal-photos/${profile.id}/${crypto.randomUUID()}.jpg`;
       const ok = await uploadBytes(ref(storage, path), photo.blob, { contentType: "image/jpeg" }).then(() => true, () => false);
-      if (ok) photo_path = path;
+      if (ok) {
+        photo_path = path;
+        uploaded.current = { blob: photo.blob, path };
+      }
     }
     const source = meal?.source === "ai" || plate.some((p) => p.ai) ? "ai" : "manual";
     const fields = mealFields(lines.map(itemOf), fromLocalInput(at), place, source, photo_path);
     const error = await (meal ? updateDoc(row("meals", meal.id), fields) : addDoc(table("meals"), { ...fields, created_at: new Date().toISOString() }))
-      .then(() => null, () => "Não foi possível salvar.");
+      .then(() => null, (x) => saveError(x, "Não foi possível salvar."));
     setBusy("");
     if (error) return setErr(error);
     // Foto trocada na edição: a anterior sai do Storage.
@@ -315,7 +330,7 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
       {!recipe && (
         <div className="food-meta">
           <label className="time-pill">
-            <span>{fmtTime(when)}</span>
+            <span>{!sameDay(when, new Date()) && <small>{fmtShortDay(when)}</small>}{fmtTime(when)}</span>
             <input type="datetime-local" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} aria-label="Horário" />
           </label>
           <Segmented value={place} onChange={setPlace} options={PLACES} />
@@ -449,7 +464,7 @@ export function FoodSheet({ profile, plan, dietOn, meal, recipe, day, initialAt,
           <p className="note">P {label.protein_g} g · C {label.carbs_g} g · G {label.fat_g} g{label.notes ? ` — ${label.notes}` : ""}</p>
           <div className="row">
             <button className="btn ghost" onClick={() => setLabel(null)}>Descartar</button>
-            <button className="btn primary" disabled={!label.name || !label.serving_g} onClick={saveLabel}>Salvar e adicionar</button>
+            <button className="btn primary" disabled={!!busy || !label.name || !label.serving_g} onClick={saveLabel}>Salvar e adicionar</button>
           </div>
         </div>
       )}

@@ -66,7 +66,7 @@ const LABEL_SCHEMA = {
 
 // Como as outras funções do Yune, devolve sempre um objeto: o resultado ou `{ error }`.
 export const estimateFood = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "512MiB", timeoutSeconds: 60 },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "512MiB", concurrency: 20, timeoutSeconds: 60 },
   async (req) => {
     if (!req.auth || req.auth.token.email_verified !== true) return { error: "Faça login para continuar." };
     if (await isDeleting(req.auth.uid)) return { error: DELETING_ERROR };

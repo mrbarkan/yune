@@ -23,6 +23,20 @@ describe("bebidas", () => {
     ]) expect(drinkMl(named(n), 200), n).toBeNull();
   });
 
+  it("leite, café e suco como ingrediente não contam", () => {
+    for (const n of [
+      "Cereal com leite", "Granola com leite", "Aveia com leite", "Pão com café", "Frango ao leite", "Brigadeiro de leite ninho", "Torta de leite ninho",
+      "Mousse de limonada", "Picolé de suco", "Queijo de leite de cabra", "Vitamina do complexo B", "Café da manhã",
+    ]) expect(drinkMl(named(n), 200), n).toBeNull();
+  });
+
+  it("no recipiente ou como bebida principal contam", () => {
+    for (const n of [
+      "Copo de leite", "Xícara de café", "300 ml de suco de uva", "Café com leite", "Chá mate", "Milkshake de morango", "Milk shake", "Chocolate quente",
+      "Vitamina de banana com leite", "Suco verde com couve", "Laranja, pêra, suco",
+    ]) expect(drinkMl(named(n), 200), n).toBe(200);
+  });
+
   it("suplemento só conta se o nome diz shake ou bebida", () => {
     const sup = (name: string) => ({ name, source: "suplemento" as const });
     expect(drinkMl(sup("Body Coffee Protein (café com TCM)"), 30)).toBeNull();

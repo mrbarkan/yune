@@ -63,15 +63,12 @@ function Shell({ userId }: { userId: string }) {
   const [version, setVersion] = useState(0);
   const lastLoad = useRef(Date.now());
   const bump = useCallback(() => {
+    // O dia virou com o app aberto em "hoje": segue para o novo hoje, senão os registros cairiam em ontem.
+    const was = startOfDay(new Date(lastLoad.current)).getTime();
+    const today = startOfDay(new Date());
+    setDay((d) => (d.getTime() === was && was !== today.getTime() ? today : d));
     lastLoad.current = Date.now();
     setVersion((v) => v + 1);
-  }, []);
-  const close = useCallback(() => {
-    setSheet(null);
-    setEdit(null);
-    setLink(null);
-    setFoodAt(undefined);
-    setPending(null);
   }, []);
   const openLink = useCallback((l: DeepLink) => {
     if (!l) return;
@@ -81,6 +78,20 @@ function Shell({ userId }: { userId: string }) {
     setLink(l);
     setSheet(l.kind);
   }, []);
+  // Notificação tocada com um registro em andamento: abre só depois que essa folha fechar (o prato não se perde).
+  const held = useRef<DeepLink>(null);
+  const inForm = useRef(false);
+  inForm.current = !!edit || sheet === "food" || sheet === "move" || sheet === "water" || sheet === "sleep";
+  const close = useCallback(() => {
+    setSheet(null);
+    setEdit(null);
+    setLink(null);
+    setFoodAt(undefined);
+    setPending(null);
+    const next = held.current;
+    held.current = null;
+    openLink(next);
+  }, [openLink]);
   const reviewDay = useMemo(() => (link?.kind === "review" ? dayFromId(link.day) : null), [link]);
 
   // Link na URL ao abrir o app, ou notificação tocada com o app já aberto (o service worker manda a URL).
@@ -95,7 +106,9 @@ function Shell({ userId }: { userId: string }) {
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type !== "deeplink" || typeof e.data.url !== "string") return;
       try {
-        openLink(parseDeepLink(new URL(e.data.url, location.origin).search));
+        const next = parseDeepLink(new URL(e.data.url, location.origin).search);
+        if (next && inForm.current) held.current = next;
+        else openLink(next);
       } catch {
         // URL inválida: ignora.
       }
@@ -151,7 +164,7 @@ function Shell({ userId }: { userId: string }) {
       {proReturn === "ok" && <p className="note ok pro-return" role="status">Assinatura recebida. O Pro libera em instantes.</p>}
       {tab === "today" && <Today profile={profile} day={day} onDay={setDay} version={version} onChange={bump} plan={plan} dietOn={dietAllowed} onOpenDiet={() => setSheet("diet")}
         onEdit={setEdit} onCloseDay={(d) => openLink({ kind: "review", day: dayId(d) })} />}
-      {tab === "week" && <Week profile={profile} version={version} />}
+      {tab === "week" && <Week profile={profile} version={version} onRetry={bump} />}
       {tab === "profile" && (
         <Profile profile={profile} ent={ent} version={version} onSaved={() => { reload(); bump(); }} onPro={() => setSheet("pro")}
           diet={{ allowed: dietAllowed, plan, onOpen: () => setSheet("diet"), onChanged: bump }} />

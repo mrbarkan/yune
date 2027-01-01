@@ -1,4 +1,4 @@
-import { addDoc, deleteDoc } from "firebase/firestore";
+import { addDoc, deleteDoc } from "./store";
 import { deleteObject, ref, uploadBytes } from "firebase/storage";
 import { auth, row, storage, table, type BodyPhoto, type Measurement, type Pose } from "./firebase";
 import { useCollection } from "./useCollection";

@@ -1,4 +1,4 @@
-import { deleteDoc, setDoc } from "firebase/firestore";
+import { deleteDoc, setDoc } from "./store";
 import { row } from "./firebase";
 
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

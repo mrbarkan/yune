@@ -15,6 +15,8 @@ const app = initializeApp({
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
+// Padrão do SDK: 10 min tentando. Sem rede, é melhor avisar logo.
+storage.maxUploadRetryTime = 30_000;
 const functions = getFunctions(app, import.meta.env.VITE_FIREBASE_REGION || "southamerica-east1");
 
 // Com VITE_USE_EMULATORS=1 (.env.emulator) tudo aponta para os emuladores locais.
@@ -123,7 +125,7 @@ export async function readHealthDoc<T extends BodyCompDraft | LabsDraft>(
   body: { mode: HealthMode; paths: string[] },
 ): Promise<{ draft?: T; error?: string; consent?: "required" }> {
   try {
-    const res = await httpsCallable(functions, "readHealthDoc", { timeout: 120_000 })(body);
+    const res = await httpsCallable(functions, "readHealthDoc", { timeout: 300_000 })(body);
     return res.data as { draft?: T; error?: string; consent?: "required" };
   } catch {
     return { error: "Não foi possível ler o documento agora." };

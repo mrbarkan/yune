@@ -7,6 +7,10 @@ PWA de diário de saúde (comida, movimento, água, sono). Todo texto de interfa
 - `src/components/Dial.tsx` é o mostrador de 24h usado em Hoje (grande) e Semana (pequeno, `minimal`).
 - Backend: Firebase (`src/lib/firebase.ts`). Registros em `users/{uid}/{meals|activities|water|sleep|custom_foods|push_subscriptions}`,
   perfil em `users/{uid}`, lembretes em `reminders/{uid}`. Datas são strings ISO em UTC. Regras em `firestore.rules` / `storage.rules`.
+- Firestore no app: `getDocs`, `addDoc`, `setDoc`, `updateDoc` e `deleteDoc` vêm de `src/lib/store.ts`, nunca direto de `firebase/firestore` (offline o SDK devolve
+  lista vazia e a gravação nunca termina; o módulo rejeita com `OfflineError`, e repetir um registro preso não duplica). Nas telas, `saveError(err, "…")`.
+  Período que não carregou mostra `LoadFailed`, nunca zeros.
+- Cores: `--food`/`--move`/`--water`/`--sleep` para formas; `--*-ink` para texto e fundo de botão (contraste AA).
 - Cloud Functions em `functions/src` (Node 22): `estimateFood` é callable e devolve sempre um objeto (resultado ou `{ error }`).
 - Sono pertence ao dia em que se acorda; registro aberto (`wake_at` nulo) = dormindo agora.
 - Push: `public/sw.js` recebe; `functions/src/sendReminders.ts` envia (Web Push/VAPID, agendada a cada 5 min); `reminders.push_details` (padrão false): sem números na tela bloqueada.

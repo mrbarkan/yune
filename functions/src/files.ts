@@ -4,6 +4,14 @@ import { getStorage } from "firebase-admin/storage";
 import mammoth from "mammoth";
 
 const MAX_TEXT = 60_000;
+/** Entrada máxima por leitura: um PDF de 10 MB pode ter centenas de páginas e custar caro. Um laudo ou dieta comum fica bem abaixo. */
+const MAX_INPUT_TOKENS = 100_000;
+
+/** true se o pedido passa do teto. A contagem é de graça e não gera resposta. */
+export async function tooLong(client: Anthropic, model: string, system: string, content: Anthropic.ContentBlockParam[]) {
+  const { input_tokens } = await client.messages.countTokens({ model, system, messages: [{ role: "user", content }] });
+  return input_tokens > MAX_INPUT_TOKENS;
+}
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 

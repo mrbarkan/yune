@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getDocs, limit, orderBy, query, setDoc } from "firebase/firestore";
+import { limit, orderBy, query } from "firebase/firestore";
+import { getDocs, setDoc } from "./store";
 import { row, rows, table, type Profile, type Sleep } from "./firebase";
 import { localDay } from "./photos";
 

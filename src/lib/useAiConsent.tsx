@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { updateDoc } from "firebase/firestore";
+import { updateDoc } from "./store";
 import { AiConsentSheet } from "@/sheets/AiConsentSheet";
 import { AI_CONSENT_VERSION, grantAndRun, hasAiConsent } from "./consent";
 import { profileDoc, type Profile } from "./firebase";

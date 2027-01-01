@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { canUse, isActive, proStatus, proStatusLine, stripeActive } from "./pro";
 import type { Entitlements } from "./firebase";
 
@@ -46,6 +46,9 @@ describe("proStatus", () => {
 });
 
 describe("proStatusLine", () => {
+  // O ano só aparece quando não é o atual: fixa o relógio para o teste não vencer na virada do ano.
+  beforeAll(() => { vi.useFakeTimers({ now: new Date("2026-10-19T12:00:00.000Z") }); });
+  afterAll(() => { vi.useRealTimers(); });
   const tz = "America/Sao_Paulo";
   it("active", () => expect(proStatusLine({ status: "active", until: "2026-11-19T15:00:00Z" }, tz)).toBe("Pro até 19/11"));
   it("trial", () => expect(proStatusLine({ status: "trial", until: "2026-10-26T15:00:00Z" }, tz)).toBe("Teste grátis até 26/10"));

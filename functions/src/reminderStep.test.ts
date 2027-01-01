@@ -242,3 +242,78 @@ describe("slotPhrase", () => {
     expect(at(5)).toBe("desde o café da manhã");
   });
 });
+
+describe("perto da meia-noite", () => {
+  const off: Reminders = {
+    water_enabled: false, water_every_min: 120, water_start: "09:00", water_end: "21:00",
+    summary_enabled: false, summary_time: "21:30", bedtime_enabled: false, bedtime_time: "23:00", gap_enabled: false,
+  };
+  // 00:02 de 20/10 em São Paulo.
+  const midnight = new Date("2026-10-20T03:02:00Z");
+  const run = async (rem: Partial<Reminders>, over: Partial<Deps> = {}) => {
+    const payloads: Payload[] = [];
+    const d = deps({ now: midnight, push: async (_s, p) => { payloads.push(p); }, ...over });
+    await processUser("u", { ...off, ...rem }, d);
+    return { payloads, patches: d.patches };
+  };
+
+  it("resumo das 23:58 sai depois da virada, com o dia que terminou", async () => {
+    const { payloads, patches } = await run({ summary_enabled: true, summary_time: "23:58" });
+    expect(payloads[0]?.url).toBe("/?fechar=2026-10-19");
+    expect(patches).toEqual([{ last_summary_date: "2026-10-19" }]);
+    expect((await run({ summary_enabled: true, summary_time: "23:58", last_summary_date: "2026-10-19" })).payloads).toEqual([]);
+    expect((await run({ summary_enabled: true, summary_time: "21:30" })).payloads).toEqual([]);
+  });
+
+  it("hora de dormir atravessa a meia-noite sem repetir", async () => {
+    expect((await run({ bedtime_enabled: true, bedtime_time: "23:30" })).patches).toEqual([{ last_bedtime_date: "2026-10-19" }]);
+    expect((await run({ bedtime_enabled: true, bedtime_time: "23:30", last_bedtime_date: "2026-10-19" })).payloads).toEqual([]);
+    expect((await run({ bedtime_enabled: true, bedtime_time: "21:00" })).payloads).toEqual([]);
+  });
+
+  it("janela da água das 20:00 às 02:00 vale antes e depois da virada", async () => {
+    const night = { water_enabled: true, water_start: "20:00", water_end: "02:00" };
+    expect((await run(night)).payloads).toHaveLength(1);
+    expect((await run(night, { now: new Date("2026-10-20T00:30:00Z") })).payloads).toHaveLength(1); // 21:30
+    expect((await run(night, { now: new Date("2026-10-19T17:00:00Z") })).payloads).toEqual([]); // 14:00
+  });
+
+  it("lanche numa janela noturna conta desde o início da janela", async () => {
+    const r = { gap_enabled: true, water_start: "19:00", water_end: "02:00" };
+    expect((await run(r)).payloads[0]?.url).toContain(encodeURIComponent("2026-10-19T22:00:00.000Z"));
+  });
+});
+
+describe("falhas e leituras", () => {
+  const now = new Date("2026-10-19T19:40:00Z");
+  it("falha passageira em todos os aparelhos não gasta o resumo do dia", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const rem = { ...mk("23:00"), bedtime_enabled: false };
+    const down = deps({ now, push: async () => { throw Object.assign(new Error("x"), { statusCode: 503 }); } });
+    await processUser("u", rem, down);
+    expect(down.patches).toEqual([]);
+    const denied = deps({ now, push: async () => { throw Object.assign(new Error("x"), { statusCode: 403 }); } });
+    await processUser("u", rem, denied);
+    expect(denied.patches).toHaveLength(1);
+    spy.mockRestore();
+  });
+
+  it("limite do dia ou pergunta recente: nem lê sono e refeições", async () => {
+    const read = vi.fn(async () => false);
+    const rem: Reminders = { ...mk("23:00"), summary_enabled: false, bedtime_enabled: false, gap_enabled: true };
+    await processUser("u", { ...rem, gap_count_date: "2026-10-19", gap_count: 2 }, deps({ now, sleepingNow: read }));
+    await processUser("u", { ...rem, last_gap_at: "2026-10-19T17:00:00.000Z" }, deps({ now, sleepingNow: read }));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("processa várias pessoas ao mesmo tempo e soma tudo", async () => {
+    let live = 0, peak = 0;
+    const docs = Array.from({ length: 50 }, (_, i) => ({ id: `u${i}`, data: { ...mk("23:00"), bedtime_enabled: false } }));
+    const res = await runAll(docs, () => deps({
+      now,
+      subs: async () => { peak = Math.max(peak, ++live); await new Promise((r) => setTimeout(r, 2)); live--; return [sub(1)]; },
+    }));
+    expect(res).toEqual({ sent: 50, failed: 0 });
+    expect(peak).toBe(20);
+  });
+});

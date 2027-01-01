@@ -8,7 +8,7 @@ import { onCall } from "firebase-functions/v2/https";
 import { AI_CONSENT_ERROR, checkAiConsent } from "./consent.js";
 import { clipPlan } from "./dietClip.js";
 import { activation, replaceDiets } from "./dietReplace.js";
-import { fileContent } from "./files.js";
+import { fileContent, tooLong } from "./files.js";
 import { isPro } from "./pro.js";
 import { REGION } from "./region.js";
 import { DELETING_ERROR, isDeleting } from "./deleting.js";
@@ -16,6 +16,7 @@ import { bumpUsage } from "./usage.js";
 
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
+const MODEL = "claude-sonnet-5-5";
 const DAILY_LIMIT = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT = 60_000;
@@ -144,7 +145,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 
 // Como as outras funções do Yune, devolve sempre um objeto: `{ id }` ou `{ error }`.
 export const importDietPlan = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "1GiB", timeoutSeconds: 300 },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "1GiB", concurrency: 4, timeoutSeconds: 300 },
   async (req) => {
     if (!req.auth || req.auth.token.email_verified !== true) return { error: "Faça login para continuar." };
     const uid = req.auth.uid;
@@ -170,8 +171,9 @@ export const importDietPlan = onCall(
     const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
     let plan: Plan;
     try {
+      if (await tooLong(anthropic, MODEL, SYSTEM, content)) return { error: "O documento é longo demais. Envie só as páginas da dieta." };
       const response = await anthropic.messages.create({
-        model: "claude-sonnet-5-5",
+        model: MODEL,
         max_tokens: 16000,
         output_config: { effort: "medium", format: { type: "json_schema", schema: PLAN_SCHEMA } },
         system: SYSTEM,

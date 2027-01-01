@@ -17,7 +17,7 @@ vi.mock("firebase/firestore", () => ({
   query: (...parts: unknown[]) => ({ query: parts }),
   orderBy: (field: string, dir = "asc") => ({ orderBy: field, dir }),
   limit: (n: number) => ({ limit: n }),
-  getDocs: async (q: unknown) => {
+  getDocsFromServer: async (q: unknown) => {
     fs.calls.push(["getDocs", q]);
     if (fs.failRead) throw new Error("offline");
     return { docs: fs.newest };

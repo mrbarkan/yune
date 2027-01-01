@@ -1,12 +1,13 @@
+import { LoadFailed } from "@/components/LoadFailed";
 import { Dial } from "@/components/Dial";
 import { splitByDay, totals, useRange } from "@/lib/data";
 import type { Profile } from "@/lib/firebase";
 import { addDays, fmtDuration, fmtLiters, fmtNum, fmtWeekday, startOfDay } from "@/lib/time";
 
-export default function Week({ profile, version }: { profile: Profile; version: number }) {
+export default function Week({ profile, version, onRetry }: { profile: Profile; version: number; onRetry: () => void }) {
   const today = startOfDay(new Date());
   const from = addDays(today, -6);
-  const { data, loading } = useRange(from, 7, version);
+  const { data, loading, error } = useRange(from, 7, version);
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
   const rows = days.map((d) => {
     const dd = splitByDay(data, d);
@@ -19,6 +20,18 @@ export default function Week({ profile, version }: { profile: Profile; version: 
   const fluidAvg = avg((r) => r.t.fluidMl);
   const waterAvg = avg((r) => r.t.waterMl);
   const max = Math.max(profile.kcal_goal * 1.3, ...rows.map((r) => r.t.kcalIn));
+
+  if (error) {
+    return (
+      <main className="screen week">
+        <header className="screen-head">
+          <p className="eyebrow">Últimos 7 dias</p>
+          <h1 className="day-title">A semana</h1>
+        </header>
+        <LoadFailed text="Não foi possível carregar a semana." onRetry={onRetry} />
+      </main>
+    );
+  }
 
   return (
     <main className={loading ? "screen week loading" : "screen week"}>

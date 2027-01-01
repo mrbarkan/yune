@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 const reads: string[] = [];
 vi.mock("firebase/firestore", () => ({
   getDoc: async () => ({ exists: () => false, data: () => ({ photo_path: "profile-photos/u1/p.jpg" }) }),
-  getDocs: async (name: string) => ({ docs: name === "meals" ? [{ id: "m1", data: () => ({ photo_path: "meal-photos/u1/ok.jpg" }) }, { id: "m2", data: () => ({ photo_path: "meal-photos/u1/bad.jpg" }) }] : [] }),
+  getDocsFromServer: async (name: string) => ({ docs: name === "meals" ? [{ id: "m1", data: () => ({ photo_path: "meal-photos/u1/ok.jpg" }) }, { id: "m2", data: () => ({ photo_path: "meal-photos/u1/bad.jpg" }) }] : [] }),
 }));
 vi.mock("firebase/storage", () => ({
   ref: (_s: unknown, p: string) => p,

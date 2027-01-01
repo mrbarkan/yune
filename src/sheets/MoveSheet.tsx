@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Segmented, Sheet } from "@/components/Sheet";
 import { ACTIVITIES, estimateBurn, type Intensity } from "@/lib/activity";
-import { addDoc, updateDoc } from "firebase/firestore";
+import { addDoc, updateDoc } from "@/lib/store";
+import { saveError } from "@/lib/store";
 import { row, table, type Activity, type Profile } from "@/lib/firebase";
 import { backfillAt, fromLocalInput, toLocalInput } from "@/lib/time";
 
@@ -23,11 +24,12 @@ export function MoveSheet({ profile, activity, day, onClose, onSaved }: {
 
   async function save() {
     setBusy(true);
+    setErr("");
     const fields = { started_at: fromLocalInput(at), kind, duration_min: minutes, intensity, kcal, note: activity?.note ?? null };
     const error = await (activity
       ? updateDoc(row("activities", activity.id), fields)
       : addDoc(table("activities"), { ...fields, created_at: new Date().toISOString() })
-    ).then(() => null, () => "Não foi possível salvar.");
+    ).then(() => null, (x) => saveError(x, "Não foi possível salvar."));
     setBusy(false);
     if (error) return setErr(error);
     onSaved();
@@ -53,10 +55,10 @@ export function MoveSheet({ profile, activity, day, onClose, onSaved }: {
       <div className="row">
         <label className="field">
           <span>Início</span>
-          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+          <input type="datetime-local" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
         </label>
         <label className="field">
-          <span>Calorias (do relógio)</span>
+          <span>Kcal do relógio</span>
           <input inputMode="numeric" value={override} placeholder={String(auto)} onChange={(e) => setOverride(e.target.value.replace(/\D/g, ""))} />
         </label>
       </div>

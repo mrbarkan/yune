@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDoc, getDocs, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { getDoc, orderBy, query, where } from "firebase/firestore";
+import { getDocs, setDoc, updateDoc } from "./store";
 import { auth, DEFAULT_PROFILE, DEFAULT_REMINDERS, profileDoc, remindersDoc, rows, table, type Activity, type Meal, type Profile, type Sleep, type Water } from "./firebase";
 import { mealDrinkMl } from "./fluids";
 import { withGoalDefaults } from "./profileDefaults";
@@ -85,27 +86,35 @@ export function totals(d: DayData) {
 export function useRange(from: Date, days: number, version: number) {
   const [data, setData] = useState<DayData>(EMPTY);
   const [loading, setLoading] = useState(true);
+  // O período pedido não carregou: sem isto, a tela mostraria o dia como vazio.
+  const [error, setError] = useState(false);
   const key = startOfDay(from).getTime();
   const loaded = useRef("");
   useEffect(() => {
     let alive = true;
     const id = `${key}:${days}`;
     // Só mostra "carregando" ao trocar de período; ao atualizar, os dados continuam na tela.
-    if (loaded.current !== id) setLoading(true);
+    if (loaded.current !== id) {
+      setLoading(true);
+      setError(false);
+    }
     loadRange(new Date(key), addDays(new Date(key), days)).then((d) => {
       if (alive) {
         loaded.current = id;
         setData(d);
+        setError(false);
         setLoading(false);
       }
     }, () => {
-      if (alive) setLoading(false);
+      if (!alive) return;
+      setError(loaded.current !== id);
+      setLoading(false);
     });
     return () => {
       alive = false;
     };
   }, [key, days, version]);
-  return { data, loading };
+  return { data, loading, error };
 }
 
 export function useProfile(userId: string | undefined) {
