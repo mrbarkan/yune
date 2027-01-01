@@ -5,7 +5,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { onCall } from "firebase-functions/v2/https";
 import { AI_CONSENT_ERROR, checkAiConsent } from "./consent.js";
-import { fileContent } from "./files.js";
+import { fileContent, tooLong } from "./files.js";
 import {
   BODY_COMP_SCHEMA, LABS_SCHEMA, canSave, cleanBodyComp, cleanLabReport, toBodyCompDraft, toLabsDraft, validateBodyComp, validateLabReport,
 } from "./healthDoc.js";
@@ -16,8 +16,11 @@ import { bumpUsage } from "./usage.js";
 
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
+const MODEL = "claude-haiku-5-5";
 const DAILY_LIMIT = 20;
 const MAX_BYTES = 10 * 1024 * 1024;
+// Somados: em base64 crescem um terço, e a API recusa pedidos acima de 32 MB.
+const MAX_TOTAL = 20 * 1024 * 1024;
 const MAX_PATHS = { body_comp: 1, labs: 6 } as const;
 type Mode = keyof typeof MAX_PATHS;
 
@@ -49,7 +52,7 @@ const paths = (v: unknown): string[] | null => (Array.isArray(v) && v.every((p) 
 
 // Como as outras funções do Yune, devolve sempre um objeto: `{ draft }` ou `{ error }`.
 export const readHealthDoc = onCall(
-  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "1GiB", timeoutSeconds: 120 },
+  { region: REGION, secrets: [ANTHROPIC_API_KEY], memory: "1GiB", concurrency: 4, timeoutSeconds: 300 },
   async (req) => {
     if (!req.auth || req.auth.token.email_verified !== true) return { error: "Faça login para continuar." };
     const uid = req.auth.uid;
@@ -66,18 +69,22 @@ export const readHealthDoc = onCall(
     if ((await bumpUsage(uid, "health_reads")) > DAILY_LIMIT) return { error: "Limite de leituras de hoje atingido. Tente amanhã." };
 
     const content: Anthropic.ContentBlockParam[] = [];
+    let total = 0;
     for (const p of list) {
       const part = await fileContent(p, MAX_BYTES);
       if (typeof part === "string") return { error: part };
+      total += part.reduce((s, b) => s + ("source" in b && typeof b.source === "object" && "data" in b.source ? b.source.data.length * 0.75 : 0), 0);
+      if (total > MAX_TOTAL) return { error: "Arquivos grandes demais juntos (máx. 20 MB). Envie em partes." };
       content.push(...part);
     }
     content.push({ type: "text", text: mode === "labs" ? "Extraia os resultados destes exames." : "Extraia os valores deste laudo de bioimpedância." });
 
     const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
     try {
+      if (await tooLong(anthropic, MODEL, SYSTEM[mode], content)) return { error: "O documento é longo demais. Envie só as páginas com os resultados." };
       const response = await anthropic.messages.create({
-        model: "claude-haiku-5-5",
-        max_tokens: 4000,
+        model: MODEL,
+        max_tokens: 16000,
         output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA[mode] } },
         system: SYSTEM[mode],
         messages: [{ role: "user", content }],
