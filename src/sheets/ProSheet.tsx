@@ -61,6 +61,12 @@ export function ProSheet({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           )}
+          {prices && (
+            <p className="note">
+              {prices.trial === "none" ? "Cobrança no cartão ao assinar" : "Cobrança no cartão ao fim do período grátis"}, com renovação automática no mesmo intervalo.
+              Cancele quando quiser em Ajustes › Yune Pro › Gerenciar assinatura; o acesso vai até o fim do período pago.
+            </p>
+          )}
           {!prices && !err && <p className="note">Carregando preços…</p>}
         </>
       )}

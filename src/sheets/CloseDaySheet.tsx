@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, deleteDoc, getDoc } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
+import { addDoc, deleteDoc, saveError } from "@/lib/store";
 import { Sheet } from "@/components/Sheet";
 import { UndoToast } from "@/components/UndoToast";
 import { loadRange, splitByDay, totals, type DayData } from "@/lib/data";
@@ -81,9 +82,9 @@ export function CloseDaySheet({ profile, day, onClose, onLogged, onOther }: {
     let mealId: string;
     try {
       mealId = await logChip(c, at);
-    } catch {
+    } catch (x) {
       setBusy(false);
-      return setErr("Não foi possível salvar.");
+      return setErr(saveError(x, "Não foi possível salvar."));
     }
     navigator.vibrate?.(8);
     try {
@@ -102,8 +103,8 @@ export function CloseDaySheet({ profile, day, onClose, onLogged, onOther }: {
     setErr("");
     try {
       await deleteDoc(row("meals", mealId));
-    } catch {
-      return setErr("Não foi possível desfazer.");
+    } catch (x) {
+      return setErr(saveError(x, "Não foi possível desfazer."));
     }
     refresh();
     try {
@@ -120,20 +121,23 @@ export function CloseDaySheet({ profile, day, onClose, onLogged, onOther }: {
     try {
       await closeInReview(id, key);
       setClosed((k) => [...(k ?? []), key]);
-    } catch {
-      setErr("Não foi possível salvar.");
+    } catch (x) {
+      setErr(saveError(x, "Não foi possível salvar."));
     } finally {
       setBusy(false);
     }
   }
 
   async function addWater(ml: number) {
+    setBusy(true);
     setErr("");
     const at = new Date();
     try {
       await addDoc(table("water"), { ml, drank_at: backfillAt(day, at).toISOString(), created_at: at.toISOString() });
-    } catch {
-      return setErr("Não foi possível salvar.");
+    } catch (x) {
+      return setErr(saveError(x, "Não foi possível salvar."));
+    } finally {
+      setBusy(false);
     }
     navigator.vibrate?.(8);
     refresh();
@@ -186,7 +190,7 @@ export function CloseDaySheet({ profile, day, onClose, onLogged, onOther }: {
         <div className="containers">
           {containersOf(profile).map((c, i) => (
             <div key={i} className="container">
-              <button className="btn ghost" onClick={() => addWater(c.ml)} aria-label={`${c.name}: mais ${fmtNum(c.ml)} ml`}>
+              <button className="btn ghost" disabled={busy} onClick={() => addWater(c.ml)} aria-label={`${c.name}: mais ${fmtNum(c.ml)} ml`}>
                 <span>{c.name}</span><small>+{fmtNum(c.ml)} ml</small>
               </button>
             </div>

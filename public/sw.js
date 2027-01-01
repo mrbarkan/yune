@@ -1,5 +1,5 @@
 // Yune service worker: casca offline + Web Push.
-const CACHE = "yune-v4";
+const CACHE = "yune-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -14,12 +14,22 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// A cópia sai antes de a página consumir a resposta (depois, clone() lança e nada é guardado).
+function keep(e, key, res) {
+  const copy = res.clone();
+  e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {}));
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   // /__/ é do Firebase (login com Google/Apple): sempre direto da rede.
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/__/")) return;
   if (e.request.mode === "navigate") {
-    e.respondWith(fetch(e.request).catch(() => caches.match("/")));
+    // Guarda a página a cada visita: offline, ela precisa apontar para os assets da última versão vista.
+    e.respondWith(fetch(e.request).then((res) => {
+      if (res.ok && !res.redirected) keep(e, "/", res);
+      return res;
+    }).catch(() => caches.match("/")));
     return;
   }
   // cache-first só para o que é versionado/estático; o resto vai direto à rede.
@@ -27,7 +37,7 @@ self.addEventListener("fetch", (e) => {
   if (!(p.startsWith("/assets/") || p.startsWith("/icons/") || p === "/manifest.webmanifest")) return;
   e.respondWith(
     caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, res.clone()));
+      if (res.ok) keep(e, e.request, res);
       return res;
     })),
   );

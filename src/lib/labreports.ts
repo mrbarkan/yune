@@ -1,4 +1,4 @@
-import { deleteDoc } from "firebase/firestore";
+import { deleteDoc } from "./store";
 import { row, type LabReport, type LabResult } from "./firebase";
 import { deleteHealthFile } from "./bodycomp";
 import { localDay } from "./photos";

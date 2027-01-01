@@ -8,7 +8,7 @@ vi.mock("firebase/firestore", () => ({
   getDoc: async (ref: string) => ({ exists: () => ref === "day_reviews/2026-10-27", data: () => ({ closed: ["slot:Jantar"] }) }),
   arrayUnion: (...v: unknown[]) => ({ union: v }),
   arrayRemove: (...v: unknown[]) => ({ remove: v }),
-  getDocs: async (...args: unknown[]) => { calls.push({ fn: "getDocs", args }); return { docs: [] }; },
+  getDocsFromServer: async (...args: unknown[]) => { calls.push({ fn: "getDocs", args }); return { docs: [] }; },
   query: (...args: unknown[]) => ({ query: args }),
   where: (...args: unknown[]) => ({ where: args }),
   orderBy: (...args: unknown[]) => ({ orderBy: args }),

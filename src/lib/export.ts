@@ -1,4 +1,5 @@
-import { getDoc, getDocs } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
+import { getDocs } from "./store";
 import { SECTIONS, type Anamnesis, type Value } from "./anamnesis";
 import {
   auth, profileDoc, rows, table,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDocs, query, where } from "firebase/firestore";
+import { query, where } from "firebase/firestore";
+import { getDocs } from "@/lib/store";
 import { Sheet } from "@/components/Sheet";
 import supplements from "@/data/supplements.json";
 import {

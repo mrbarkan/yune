@@ -1,4 +1,5 @@
-import { addDoc, arrayRemove, arrayUnion, getDoc, getDocs, limit, orderBy, query, setDoc, where } from "firebase/firestore";
+import { arrayRemove, arrayUnion, getDoc, limit, orderBy, query, where } from "firebase/firestore";
+import { addDoc, getDocs, setDoc } from "./store";
 import { row, rows, table, type FoodItem, type Meal, type Place, type Recipe } from "./firebase";
 import type { QuickChip } from "./review";
 import { mealName } from "./slots";

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { deleteDoc, getDocs, orderBy, query, updateDoc } from "firebase/firestore";
+import { orderBy, query } from "firebase/firestore";
+import { deleteDoc, getDocs, updateDoc } from "@/lib/store";
 import { Segmented } from "@/components/Sheet";
 import { FoodSheet } from "@/sheets/FoodSheet";
 import { row, rows, table, type Profile, type Recipe, type RecipeUnit } from "@/lib/firebase";

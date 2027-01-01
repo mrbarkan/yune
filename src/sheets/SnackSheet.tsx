@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { deleteDoc } from "firebase/firestore";
+import { deleteDoc, saveError } from "@/lib/store";
 import { Sheet } from "@/components/Sheet";
 import { UndoToast } from "@/components/UndoToast";
 import { row } from "@/lib/firebase";
@@ -42,8 +42,8 @@ export function SnackSheet({ from, to, onClose, onLogged, onOther }: {
       setToast(await logChip(c, fromLocalInput(at)));
       navigator.vibrate?.(8);
       onLogged();
-    } catch {
-      setErr("Não foi possível salvar.");
+    } catch (x) {
+      setErr(saveError(x, "Não foi possível salvar."));
     } finally {
       setBusy(false);
     }
@@ -54,8 +54,8 @@ export function SnackSheet({ from, to, onClose, onLogged, onOther }: {
     try {
       await deleteDoc(row("meals", id));
       onLogged();
-    } catch {
-      setErr("Não foi possível desfazer.");
+    } catch (x) {
+      setErr(saveError(x, "Não foi possível desfazer."));
     }
   }
 

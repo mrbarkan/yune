@@ -1,4 +1,4 @@
-import { deleteDoc } from "firebase/firestore";
+import { deleteDoc } from "./store";
 import { deleteObject, getBlob, ref, uploadBytes } from "firebase/storage";
 import { auth, row, storage, type BodyComp, type BodyCompValues } from "./firebase";
 import { compressImage } from "./image";

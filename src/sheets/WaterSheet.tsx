@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/Sheet";
-import { addDoc, updateDoc } from "firebase/firestore";
+import { addDoc, saveError, updateDoc } from "@/lib/store";
 import { fluidsOn } from "@/lib/data";
 import { fluidLabel } from "@/lib/fluids";
 import { containersOf, validContainers, waterView, type Fluids } from "@/lib/waterView";
@@ -32,6 +32,7 @@ export function WaterSheet({ profile, water, day, onClose, onSaved, onProfile }:
   const [failed, setFailed] = useState(false);
   const [custom, setCustom] = useState("");
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Draft[] | null>(null);
   const nextKey = useRef(0);
   // Horário dos copos novos: null = agora. Escolhido, vale para os próximos copos (registrar tudo à noite).
@@ -47,9 +48,14 @@ export function WaterSheet({ profile, water, day, onClose, onSaved, onProfile }:
     ? `Total ${shown === today ? "de hoje" : "do dia"} indisponível`
     : `${fmtLiters(view.total)} de ${goal} litros${view.drinks ? `: ${fmtLiters(view.water ?? 0)} de água e ${fmtLiters(view.drinks)} de bebidas das refeições` : ""}`;
 
+  // Outro dia (escolhido, ou virou a meia-noite com a folha aberta): o copo recomeça com o total daquele dia.
   useEffect(() => {
     if (water) return;
     let alive = true;
+    setBase(null);
+    setFailed(false);
+    setAdded(0);
+    setErr("");
     fluidsOn(new Date(`${shown}T00:00`)).then(
       (f) => alive && setBase(f),
       () => {
@@ -63,22 +69,14 @@ export function WaterSheet({ profile, water, day, onClose, onSaved, onProfile }:
     };
   }, [water, shown, today]);
 
-  // Outro dia: o copo passa a mostrar o total daquele dia.
-  function chooseAt(next: string | null) {
-    if ((next ? dateOf(next) : today) !== shown) {
-      setBase(null);
-      setFailed(false);
-      setAdded(0);
-      setErr("");
-    }
-    setAt(next);
-  }
-
   async function add(ml: number) {
-    if (!ml) return;
+    if (!ml || busy) return;
+    setBusy(true);
+    setErr("");
     const now = new Date().toISOString();
     const error = await addDoc(table("water"), { ml, drank_at: at ? fromLocalInput(at) : now, created_at: now })
-      .then(() => null, () => "Quantidade inválida.");
+      .then(() => null, (x) => saveError(x, "Quantidade inválida."));
+    setBusy(false);
     if (error) return setErr(error);
     setAdded((a) => a + ml);
     navigator.vibrate?.(8);
@@ -109,7 +107,7 @@ export function WaterSheet({ profile, water, day, onClose, onSaved, onProfile }:
     if (invalid) return setErr(invalid);
     setErr("");
     const error = await updateDoc(profileDoc(profile.id), { water_containers: next })
-      .then(() => null, () => "Não foi possível salvar.");
+      .then(() => null, (x) => saveError(x, "Não foi possível salvar."));
     if (error) return setErr(error);
     setEditing(null);
     onProfile();
@@ -167,24 +165,24 @@ export function WaterSheet({ profile, water, day, onClose, onSaved, onProfile }:
           <div className="containers">
             {containers.map((c, i) => (
               <div key={i} className="container">
-                <button className="btn ghost" disabled={!view.canAdd} onClick={() => add(c.ml)}
+                <button className="btn ghost" disabled={!view.canAdd || busy} onClick={() => add(c.ml)}
                   aria-label={`${c.name}: mais ${fmtNum(c.ml)} ml`}>
                   <span>{c.name}</span><small>+{fmtNum(c.ml)} ml</small>
                 </button>
-                <button className="btn ghost half" disabled={!view.canAdd} onClick={() => add(half(c.ml))}
+                <button className="btn ghost half" disabled={!view.canAdd || busy} onClick={() => add(half(c.ml))}
                   aria-label={`${c.name}, metade: mais ${fmtNum(half(c.ml))} ml`}>½</button>
               </div>
             ))}
           </div>
           {at === null ? (
-            <button className="link" onClick={() => chooseAt(toLocalInput(new Date()))}>Horário: agora · mudar</button>
+            <button className="link" onClick={() => setAt(toLocalInput(new Date()))}>Horário: agora · mudar</button>
           ) : (
             <div className="row">
               <label className="field">
                 <span>Horário dos copos</span>
-                <input type="datetime-local" value={at} onChange={(e) => e.target.value && chooseAt(e.target.value)} />
+                <input type="datetime-local" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
               </label>
-              <button className="btn ghost" onClick={() => chooseAt(null)}>Agora</button>
+              <button className="btn ghost" onClick={() => setAt(null)}>Agora</button>
             </div>
           )}
           <button className="link" onClick={startEditing}>Meus recipientes</button>
@@ -211,7 +209,7 @@ function EditWater({ water, sizes, onClose, onSaved }: { water: Water; sizes: nu
 
   async function save() {
     const error = await updateDoc(row("water", water.id), { ml: value, drank_at: fromLocalInput(at) })
-      .then(() => null, () => "Quantidade inválida.");
+      .then(() => null, (x) => saveError(x, "Quantidade inválida."));
     if (error) return setErr(error);
     onSaved();
   }

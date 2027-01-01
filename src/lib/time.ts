@@ -29,6 +29,9 @@ export const toLocalInput = (d: Date) => {
   const off = d.getTimezoneOffset() * 60_000;
   return new Date(d.getTime() - off).toISOString().slice(0, 16);
 };
+/** "31/12", no fuso do aparelho. */
+export const fmtShortDay = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+
 export const fromLocalInput = (v: string) => new Date(v).toISOString();
 
 /** AAAA-MM-DD do dia local (id de `day_reviews`). */

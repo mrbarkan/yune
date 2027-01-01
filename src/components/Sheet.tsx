@@ -31,7 +31,7 @@ export function Sheet({ title, accent, onClose, children }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <section className="sheet" role="dialog" aria-modal="true" aria-label={title}
-        style={accent ? ({ "--accent": `var(--${accent})` } as React.CSSProperties) : undefined}
+        style={accent ? ({ "--accent": `var(--${accent}-ink)` } as React.CSSProperties) : undefined}
         onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" />
         <header className="sheet-head">

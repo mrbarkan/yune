@@ -1,4 +1,5 @@
-import { getDoc, getDocs } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
+import { getDocs } from "./store";
 import { getBlob, ref } from "firebase/storage";
 import { zip, strToU8, type Zippable } from "fflate";
 import { auth, entitlementsDoc, profileDoc, remindersDoc, rows, storage, table, type Table } from "./firebase";

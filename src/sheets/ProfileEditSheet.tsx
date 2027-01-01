@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { updateDoc } from "firebase/firestore";
+import { updateDoc } from "@/lib/store";
 import { deleteObject, ref, uploadBytes } from "firebase/storage";
 import { Segmented, Sheet } from "@/components/Sheet";
 import { PrivateImage } from "@/components/PrivateImage";

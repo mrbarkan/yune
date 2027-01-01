@@ -1,4 +1,5 @@
-import { addDoc, deleteDoc, getDocs, limit, orderBy, query, updateDoc } from "firebase/firestore";
+import { limit, orderBy, query } from "firebase/firestore";
+import { addDoc, deleteDoc, getDocs, updateDoc } from "./store";
 import { useCollection } from "./useCollection";
 import { profileDoc, row, rows, table, type Measurement, type Profile } from "./firebase";
 

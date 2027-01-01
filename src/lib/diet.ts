@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getDocs, query, where } from "firebase/firestore";
+import { query, where } from "firebase/firestore";
+import { getDocs } from "./store";
 import { rows, table, type DietMeal, type DietPlan, type DietRule } from "./firebase";
 import { norm } from "./foods";
 import { fmtNum } from "./time";

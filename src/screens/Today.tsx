@@ -3,9 +3,11 @@ import { Dial } from "@/components/Dial";
 import { splitByDay, totals, useRange } from "@/lib/data";
 import { dietWarnings, mealFor } from "@/lib/diet";
 import { mealName } from "@/sheets/FoodSheet";
-import { deleteDoc } from "firebase/firestore";
+import { deleteDoc } from "@/lib/store";
 import { deleteObject, ref } from "firebase/storage";
+import { LoadFailed } from "@/components/LoadFailed";
 import { PrivateImage } from "@/components/PrivateImage";
+import { saveError } from "@/lib/store";
 import { row, storage, type Activity, type DietPlan, type Meal, type Profile, type Sleep, type Table, type Water } from "@/lib/firebase";
 import { addDays, fmtDayLong, fmtDuration, fmtLiters, fmtNum, fmtTime, sameDay } from "@/lib/time";
 
@@ -31,7 +33,8 @@ export default function Today({ profile, day, onDay, version, onChange, plan, di
   onCloseDay: (day: Date) => void;
 }) {
   const [confirm, setConfirm] = useState<string | null>(null);
-  const { data: raw, loading } = useRange(day, 1, version);
+  const [err, setErr] = useState("");
+  const { data: raw, loading, error } = useRange(day, 1, version);
   const data = splitByDay(raw, day);
   const t = totals(data);
   const isToday = sameDay(day, new Date());
@@ -56,14 +59,18 @@ export default function Today({ profile, day, onDay, version, onChange, plan, di
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   async function remove(e: Entry) {
-    await deleteDoc(row(e.table, e.id));
+    setErr("");
+    try {
+      await deleteDoc(row(e.table, e.id));
+    } catch (x) {
+      return setErr(saveError(x, "Não foi possível apagar."));
+    }
     if (e.meal?.photo_path) await deleteObject(ref(storage, e.meal.photo_path)).catch(() => {});
     setConfirm(null);
     onChange();
   }
 
-  return (
-    <main className="screen today">
+  const head = (
       <header className="day-head">
         <button className="icon-btn" onClick={() => onDay(addDays(day, -1))} aria-label="Dia anterior">←</button>
         <div>
@@ -72,6 +79,20 @@ export default function Today({ profile, day, onDay, version, onChange, plan, di
         </div>
         <button className="icon-btn" onClick={() => onDay(addDays(day, 1))} disabled={isToday} aria-label="Próximo dia">→</button>
       </header>
+  );
+
+  if (error) {
+    return (
+      <main className="screen today">
+        {head}
+        <LoadFailed text={isToday ? "Não foi possível carregar o dia de hoje." : "Não foi possível carregar este dia."} onRetry={onChange} />
+      </main>
+    );
+  }
+
+  return (
+    <main className="screen today">
+      {head}
 
       <div className={loading ? "dial-wrap loading" : "dial-wrap"}>
         <Dial day={day} data={data} kcalGoal={profile.kcal_goal}>
@@ -117,6 +138,7 @@ export default function Today({ profile, day, onDay, version, onChange, plan, di
 
       <section className="timeline">
         <h2 className="section-title">Registro</h2>
+        {err && <p className="note err">{err}</p>}
         {entries.length === 0 && !loading && (
           <p className="empty">{isToday ? "Nada por aqui ainda. Toque em + para começar o dia." : "Nenhum registro neste dia."}</p>
         )}
